@@ -2,6 +2,8 @@
 package planet
 
 import (
+	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
@@ -12,19 +14,30 @@ import (
 )
 
 func NewServer() (*http.Server, error) {
-	r := chi.NewRouter()
-	r.Use(requestLogger)
 	swagger, err := openapi3.NewLoader().LoadFromFile("docs/openapi.yaml")
 	if err != nil {
 		return nil, err
 	}
-	r.Use(middleware.OapiRequestValidatorWithOptions(swagger, &middleware.Options{
-		DoNotValidateServers: true,
-		Prefix:               "/api/v1",
-	}))
-	HandlerFromMuxWithBaseURL(Unimplemented{}, r, "/api/v1")
+	r := newRouter(swagger)
 
 	return &http.Server{Handler: r}, nil
+}
+
+func newRouter(swagger *openapi3.T) chi.Router {
+	r := chi.NewRouter()
+	r.Use(requestLogger)
+	if swagger != nil {
+		r.Use(middleware.OapiRequestValidatorWithOptions(swagger, &middleware.Options{
+			DoNotValidateServers: true,
+			Prefix:               "/api/v1",
+			ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, req *http.Request, opts middleware.ErrorHandlerOpts) {
+				writeValidationError(w, req, err.Error(), opts.StatusCode)
+			},
+		}))
+	}
+	HandlerFromMuxWithBaseURL(Unimplemented{}, r, "/api/v1")
+
+	return r
 }
 
 func requestLogger(next http.Handler) http.Handler {
@@ -39,4 +52,15 @@ func requestLogger(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+func writeValidationError(w http.ResponseWriter, req *http.Request, message string, statusCode int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	if err := json.NewEncoder(w).Encode(Error{
+		Code:    "SCHEMA_ERROR",
+		Message: message,
+	}); err != nil {
+		slog.ErrorContext(req.Context(), "failed to encode request validation error", "error", err)
+	}
 }
