@@ -350,12 +350,7 @@ func (siw *ServerInterfaceWrapper) GetPlanet(w http.ResponseWriter, r *http.Requ
 	// ------------- Path parameter "id" -------------
 	var id PlanetId
 
-	err = runtime.BindStyledParameterWithOptions(
-		"simple",
-		"id",
-		chi.URLParam(r, "id"),
-		&id,
-		runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
