@@ -7,6 +7,11 @@ info:
     name: Apache 2.0
     identifier: Apache-2.0
 servers:
+  - url: http://localhost:8080/{basePath}
+    description: Local environment with a configurable API base path.
+    variables:
+      basePath:
+        default: api/v1
   - url: /api/v1
     description: Relative API base path; resolve against the target host.
 security: []
