@@ -1,4 +1,4 @@
-.PHONY: build generate
+.PHONY: build
 build:
 	go build -o planetapi ./cmd
 
