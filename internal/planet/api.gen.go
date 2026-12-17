@@ -115,7 +115,7 @@ type Planet struct {
 	DistanceFromSun int `json:"distanceFromSun"`
 
 	// Id UUID version 7.
-	Id PlanetId `json:"id"`
+	Id PlanetId `json:"-"`
 }
 
 // PlanetComposition Omitted when unset.

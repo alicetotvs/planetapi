@@ -35,7 +35,7 @@ func newRouter(swagger *openapi3.T) chi.Router {
 			},
 		}))
 	}
-	HandlerFromMuxWithBaseURL(Unimplemented{}, r, "/api/v1")
+	HandlerFromMuxWithBaseURL(Controller{}, r, "/api/v1")
 
 	return r
 }
