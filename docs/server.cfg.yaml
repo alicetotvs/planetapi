@@ -3,6 +3,7 @@ package: planet
 generate:
   models: true
   chi-server: true
+  strict-server: true
 compatibility:
     apply-chi-middleware-first-to-last: true
 output: ./api.gen.go

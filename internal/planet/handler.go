@@ -1,71 +1,73 @@
 package planet
 
 import (
-	"encoding/json"
-	"log/slog"
-	"net/http"
+	"context"
 
 	"github.com/google/uuid"
 )
 
-type Controller struct{}
+type sHandler struct{}
 
-func (Controller) ListPlanets(w http.ResponseWriter, r *http.Request, params ListPlanetsParams) {
+func (sHandler) ListPlanets(_ context.Context, request ListPlanetsRequestObject) (ListPlanetsResponseObject, error) {
 	limit := 10
-	if params.Limit != nil {
-		limit = *params.Limit
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
 	}
 	offset := 0
-	if params.Offset != nil {
-		offset = *params.Offset
+	if request.Params.Offset != nil {
+		offset = *request.Params.Offset
 	}
 
 	items := []Planet{defaultPlanet(uuid.New())}
 	if offset > 0 || limit == 0 {
 		items = []Planet{}
 	}
-	writeJSON(w, r, http.StatusOK, PlanetList{
+	return ListPlanets200JSONResponse(PlanetList{
 		Items: items,
 		Pagination: Pagination{
 			Limit:  limit,
 			Offset: offset,
 			Total:  1,
 		},
-	})
+	}), nil
 }
+
+const missingID = "f8f4A0BB-C1Ae-7D98-baAC-bf1AEb4eabB6"
 
 func notFoundPlanetID() uuid.UUID {
-	return uuid.MustParse("f8f4A0BB-C1Ae-7D98-baAC-bf1AEb4eabB6")
+	return uuid.MustParse(missingID)
 }
 
-func (Controller) CreatePlanet(w http.ResponseWriter, r *http.Request) {
+func (sHandler) CreatePlanet(_ context.Context, _ CreatePlanetRequestObject) (CreatePlanetResponseObject, error) {
 	planet := defaultPlanet(uuid.New())
-	w.Header().Set("Location", "/api/v1/planets/"+planet.Id.String())
-	writeJSON(w, r, http.StatusCreated, planet)
+	location := basePath + "/planets/" + planet.Id.String()
+	return CreatePlanet201JSONResponse{
+		Body: planet,
+		Headers: CreatePlanet201ResponseHeaders{
+			Location: &location,
+		},
+	}, nil
 }
 
-func (Controller) DeletePlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
-	if id == notFoundPlanetID() {
-		writeNotFound(w, r)
-		return
+func (sHandler) DeletePlanet(_ context.Context, request DeletePlanetRequestObject) (DeletePlanetResponseObject, error) {
+	if request.Id == notFoundPlanetID() {
+		return DeletePlanet404JSONResponse{NotFoundJSONResponse: notFoundPlanetError()}, nil
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return DeletePlanet204Response{}, nil
 }
 
-func (Controller) GetPlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
-	if id == notFoundPlanetID() {
-		writeNotFound(w, r)
-		return
+func (sHandler) GetPlanet(_ context.Context, request GetPlanetRequestObject) (GetPlanetResponseObject, error) {
+	if request.Id == notFoundPlanetID() {
+		return GetPlanet404JSONResponse{NotFoundJSONResponse: notFoundPlanetError()}, nil
 	}
-	writeJSON(w, r, http.StatusOK, defaultPlanet(id))
+	return GetPlanet200JSONResponse(defaultPlanet(request.Id)), nil
 }
 
-func (Controller) ReplacePlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
-	if id == notFoundPlanetID() {
-		writeNotFound(w, r)
-		return
+func (sHandler) ReplacePlanet(_ context.Context, request ReplacePlanetRequestObject) (ReplacePlanetResponseObject, error) {
+	if request.Id == notFoundPlanetID() {
+		return ReplacePlanet404JSONResponse{NotFoundJSONResponse: notFoundPlanetError()}, nil
 	}
-	writeJSON(w, r, http.StatusOK, defaultPlanet(id))
+	return ReplacePlanet200JSONResponse(defaultPlanet(request.Id)), nil
 }
 
 func defaultPlanet(id uuid.UUID) Planet {
@@ -80,17 +82,9 @@ func defaultPlanet(id uuid.UUID) Planet {
 	}
 }
 
-func writeNotFound(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, r, http.StatusNotFound, Error{
-		Code:    "NOT_FOUND",
+func notFoundPlanetError() NotFoundJSONResponse {
+	return NotFoundJSONResponse{
+		Code:    notFoundErrorCode,
 		Message: "No planet exists with the requested ID.",
-	})
-}
-
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		slog.ErrorContext(r.Context(), "failed to encode response", "error", err)
 	}
 }

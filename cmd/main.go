@@ -24,10 +24,12 @@ func main() {
 }
 
 func run() error {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	port := flag.String("port", "8080", "Port for test HTTP server")
 	flag.Parse()
 
-	s, err := planet.NewServer()
+	s, err := planet.NewServer("docs/openapi.yaml")
 	if err != nil {
 		return fmt.Errorf("set up HTTP server: %w", err)
 	}
@@ -56,7 +58,7 @@ func run() error {
 	}()
 
 	select {
-	case err := <-serverErr:
+	case err = <-serverErr:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("serve HTTP: %w", err)
 		}
@@ -66,12 +68,12 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
-		if err := s.Shutdown(shutdownCtx); err != nil {
+		if err = s.Shutdown(shutdownCtx); err != nil {
 			closeErr := s.Close()
 			return errors.Join(fmt.Errorf("gracefully shut down HTTP server: %w", err), closeErr)
 		}
 
-		if err := <-serverErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err = <-serverErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("serve HTTP during shutdown: %w", err)
 		}
 		slog.Info("HTTP server shut down")
