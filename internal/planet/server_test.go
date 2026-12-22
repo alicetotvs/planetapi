@@ -4,25 +4,43 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
-func TestRequestValidationReturnsErrorSchema(t *testing.T) {
-	swagger, err := openapi3.NewLoader().LoadFromFile("../../docs/openapi.yaml")
-	if err != nil {
-		t.Fatal(err)
+const planetPathPrefix = "/api/v1/planets"
+
+func testOpenAPIFile(t *testing.T) string {
+	t.Helper()
+
+	_, sourceFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("unable to locate server_test.go")
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/planets", strings.NewReader(
+	return filepath.Join(filepath.Dir(sourceFile), "..", "..", "docs", "openapi.yaml")
+}
+
+func setupServer(t *testing.T) http.Handler {
+	t.Helper()
+
+	server, err := NewServer(testOpenAPIFile(t))
+	if err != nil {
+		t.Fatalf("create server: %v", err)
+	}
+	return server.Handler
+}
+
+func TestRequestValidationReturnsErrorSchema(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(
 		`{"diameter":"not-an-integer","distanceFromSun":123}`,
 	))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 
-	newRouter(swagger).ServeHTTP(rec, req)
+	setupServer(t).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, rec.Code, rec.Body.String())
@@ -32,14 +50,40 @@ func TestRequestValidationReturnsErrorSchema(t *testing.T) {
 	}
 
 	var response Error
-	if err = json.NewDecoder(rec.Body).Decode(&response); err != nil {
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatalf("decode validation response: %v", err)
 	}
-	if response.Code != "SCHEMA_ERROR" {
+	if response.Code != schemaErrorCode {
 		t.Errorf("expected validation error code, got %q", response.Code)
 	}
 	if response.Message == "" {
 		t.Error("expected a validation error message")
+	}
+}
+
+func TestStrictRequestBindingReturnsErrorSchema(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(`{"diameter":`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	setupServer(t).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("expected application/json content type, got %q", got)
+	}
+
+	var response Error
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode strict request error: %v", err)
+	}
+	if response.Code != schemaErrorCode {
+		t.Errorf("expected %s error code, got %q", schemaErrorCode, response.Code)
+	}
+	if response.Message == "" {
+		t.Error("expected a strict request error message")
 	}
 }
 
@@ -49,24 +93,28 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 		method string
 		path   string
 		status int
+		body   string
 	}{
-		{http.MethodGet, "/api/v1/planets", http.StatusOK},
-		{http.MethodPost, "/api/v1/planets", http.StatusCreated},
-		{http.MethodGet, "/api/v1/planets/" + planetID, http.StatusOK},
-		{http.MethodPut, "/api/v1/planets/" + planetID, http.StatusOK},
+		{http.MethodGet, planetPathPrefix, http.StatusOK, ""},
+		{http.MethodPost, planetPathPrefix, http.StatusCreated, `{"diameter":12742000,"distanceFromSun":149600000000}`},
+		{http.MethodGet, planetPathPrefix + "/" + planetID, http.StatusOK, ""},
+		{http.MethodPut, planetPathPrefix + "/" + planetID, http.StatusOK, `{"diameter":12742000,"distanceFromSun":149600000000}`},
 	}
 
-	router := newRouter(nil)
+	handler := setupServer(t)
 	for _, testCase := range cases {
 		t.Run(testCase.method+" "+testCase.path, func(t *testing.T) {
-			req := httptest.NewRequest(testCase.method, testCase.path, nil)
+			req := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+			if testCase.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
+			handler.ServeHTTP(rec, req)
 
 			if rec.Code != testCase.status {
 				t.Fatalf("expected status %d, got %d: %s", testCase.status, rec.Code, rec.Body.String())
 			}
-			if testCase.path == "/api/v1/planets" && testCase.method == http.MethodGet {
+			if testCase.path == planetPathPrefix && testCase.method == http.MethodGet {
 				var response PlanetList
 				if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 					t.Fatalf("decode planet list: %v", err)
@@ -83,7 +131,7 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 				t.Fatalf("decode planet: %v", err)
 			}
 			assertDefaultPlanet(t, response)
-			if testCase.method == http.MethodPost && !strings.HasPrefix(rec.Header().Get("Location"), "/api/v1/planets/") {
+			if testCase.method == http.MethodPost && !strings.HasPrefix(rec.Header().Get("Location"), planetPathPrefix+"/") {
 				t.Errorf("expected Location header for created planet, got %q", rec.Header().Get("Location"))
 			}
 		})
@@ -91,13 +139,19 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 }
 
 func TestPlanetHandlersReturnNotFoundForConfiguredIDParam(t *testing.T) {
-	const missingID = "f8f4A0BB-C1Ae-7D98-baAC-bf1AEb4eabB6"
-	router := newRouter(nil)
+	handler := setupServer(t)
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
-			req := httptest.NewRequest(method, "/api/v1/planets/"+missingID, nil)
+			body := ""
+			if method == http.MethodPut {
+				body = `{"diameter":12742000,"distanceFromSun":149600000000}`
+			}
+			req := httptest.NewRequest(method, planetPathPrefix+"/"+missingID, strings.NewReader(body))
+			if body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
+			handler.ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("expected status %d, got %d: %s", http.StatusNotFound, rec.Code, rec.Body.String())
@@ -106,8 +160,8 @@ func TestPlanetHandlersReturnNotFoundForConfiguredIDParam(t *testing.T) {
 			if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 				t.Fatalf("decode not-found response: %v", err)
 			}
-			if response.Code != "NOT_FOUND" {
-				t.Errorf("expected NOT_FOUND error code, got %q", response.Code)
+			if response.Code != notFoundErrorCode {
+				t.Errorf("expected %s error code, got %q", notFoundErrorCode, response.Code)
 			}
 		})
 	}

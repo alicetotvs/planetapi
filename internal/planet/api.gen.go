@@ -4,6 +4,8 @@
 package planet
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -524,4 +526,498 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type BadRequestJSONResponse Error
+
+type InternalServerErrorJSONResponse Error
+
+type NotFoundJSONResponse Error
+
+type ListPlanetsRequestObject struct {
+	Params ListPlanetsParams
+}
+
+type ListPlanetsResponseObject interface {
+	VisitListPlanetsResponse(w http.ResponseWriter) error
+}
+
+type ListPlanets200JSONResponse PlanetList
+
+func (response ListPlanets200JSONResponse) VisitListPlanetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlanets400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPlanets400JSONResponse) VisitListPlanetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlanets500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListPlanets500JSONResponse) VisitListPlanetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePlanetRequestObject struct {
+	Body *CreatePlanetJSONRequestBody
+}
+
+type CreatePlanetResponseObject interface {
+	VisitCreatePlanetResponse(w http.ResponseWriter) error
+}
+
+type CreatePlanet201ResponseHeaders struct {
+	Location *string
+}
+
+type CreatePlanet201JSONResponse struct {
+	Body    Planet
+	Headers CreatePlanet201ResponseHeaders
+}
+
+func (response CreatePlanet201JSONResponse) VisitCreatePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uri-reference"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePlanet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreatePlanet400JSONResponse) VisitCreatePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePlanet500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response CreatePlanet500JSONResponse) VisitCreatePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlanetRequestObject struct {
+	Id PlanetId `json:"id"`
+}
+
+type DeletePlanetResponseObject interface {
+	VisitDeletePlanetResponse(w http.ResponseWriter) error
+}
+
+type DeletePlanet204Response struct {
+}
+
+func (response DeletePlanet204Response) VisitDeletePlanetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePlanet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeletePlanet404JSONResponse) VisitDeletePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlanet500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response DeletePlanet500JSONResponse) VisitDeletePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlanetRequestObject struct {
+	Id PlanetId `json:"id"`
+}
+
+type GetPlanetResponseObject interface {
+	VisitGetPlanetResponse(w http.ResponseWriter) error
+}
+
+type GetPlanet200JSONResponse Planet
+
+func (response GetPlanet200JSONResponse) VisitGetPlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlanet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPlanet404JSONResponse) VisitGetPlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlanet500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GetPlanet500JSONResponse) VisitGetPlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePlanetRequestObject struct {
+	Id   PlanetId `json:"id"`
+	Body *ReplacePlanetJSONRequestBody
+}
+
+type ReplacePlanetResponseObject interface {
+	VisitReplacePlanetResponse(w http.ResponseWriter) error
+}
+
+type ReplacePlanet200JSONResponse Planet
+
+func (response ReplacePlanet200JSONResponse) VisitReplacePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePlanet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReplacePlanet400JSONResponse) VisitReplacePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePlanet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ReplacePlanet404JSONResponse) VisitReplacePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePlanet500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ReplacePlanet500JSONResponse) VisitReplacePlanetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+// StrictServerInterface represents all server handlers.
+type StrictServerInterface interface {
+	// ListPlanets List planets
+	// (GET /planets)
+	ListPlanets(ctx context.Context, request ListPlanetsRequestObject) (ListPlanetsResponseObject, error)
+	// CreatePlanet Create a planet
+	// (POST /planets)
+	CreatePlanet(ctx context.Context, request CreatePlanetRequestObject) (CreatePlanetResponseObject, error)
+	// DeletePlanet Delete a planet
+	// (DELETE /planets/{id})
+	DeletePlanet(ctx context.Context, request DeletePlanetRequestObject) (DeletePlanetResponseObject, error)
+	// GetPlanet Get a planet
+	// (GET /planets/{id})
+	GetPlanet(ctx context.Context, request GetPlanetRequestObject) (GetPlanetResponseObject, error)
+	// ReplacePlanet Replace a planet
+	// (PUT /planets/{id})
+	ReplacePlanet(ctx context.Context, request ReplacePlanetRequestObject) (ReplacePlanetResponseObject, error)
+}
+
+// StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
+// distinct named types, so middleware written against one generated package
+// can be shared with every other generated package using the same framework.
+type StrictHandlerFunc = func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
+type StrictMiddlewareFunc = func(f StrictHandlerFunc, operationID string) StrictHandlerFunc
+
+type StrictHTTPServerOptions struct {
+	RequestErrorHandlerFunc  func(w http.ResponseWriter, r *http.Request, err error)
+	ResponseErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
+}
+
+func NewStrictHandler(ssi StrictServerInterface, middlewares []StrictMiddlewareFunc) ServerInterface {
+	return &strictHandler{ssi: ssi, middlewares: middlewares, options: StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		},
+	}}
+}
+
+func NewStrictHandlerWithOptions(ssi StrictServerInterface, middlewares []StrictMiddlewareFunc, options StrictHTTPServerOptions) ServerInterface {
+	if options.RequestErrorHandlerFunc == nil {
+		options.RequestErrorHandlerFunc = func(w http.ResponseWriter, r *http.Request, err error) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
+	}
+	if options.ResponseErrorHandlerFunc == nil {
+		options.ResponseErrorHandlerFunc = func(w http.ResponseWriter, r *http.Request, err error) {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	}
+	return &strictHandler{ssi: ssi, middlewares: middlewares, options: options}
+}
+
+type strictHandler struct {
+	ssi         StrictServerInterface
+	middlewares []StrictMiddlewareFunc
+	options     StrictHTTPServerOptions
+}
+
+// ListPlanets operation middleware
+func (sh *strictHandler) ListPlanets(w http.ResponseWriter, r *http.Request, params ListPlanetsParams) {
+	var request ListPlanetsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPlanets(ctx, request.(ListPlanetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPlanets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPlanetsResponseObject); ok {
+		if err := validResponse.VisitListPlanetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePlanet operation middleware
+func (sh *strictHandler) CreatePlanet(w http.ResponseWriter, r *http.Request) {
+	var request CreatePlanetRequestObject
+
+	var body CreatePlanetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePlanet(ctx, request.(CreatePlanetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePlanet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePlanetResponseObject); ok {
+		if err := validResponse.VisitCreatePlanetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePlanet operation middleware
+func (sh *strictHandler) DeletePlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
+	var request DeletePlanetRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePlanet(ctx, request.(DeletePlanetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePlanet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePlanetResponseObject); ok {
+		if err := validResponse.VisitDeletePlanetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlanet operation middleware
+func (sh *strictHandler) GetPlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
+	var request GetPlanetRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPlanet(ctx, request.(GetPlanetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlanet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlanetResponseObject); ok {
+		if err := validResponse.VisitGetPlanetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplacePlanet operation middleware
+func (sh *strictHandler) ReplacePlanet(w http.ResponseWriter, r *http.Request, id PlanetId) {
+	var request ReplacePlanetRequestObject
+
+	request.Id = id
+
+	var body ReplacePlanetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplacePlanet(ctx, request.(ReplacePlanetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplacePlanet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplacePlanetResponseObject); ok {
+		if err := validResponse.VisitReplacePlanetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
