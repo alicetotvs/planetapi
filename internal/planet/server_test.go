@@ -11,6 +11,7 @@ import (
 )
 
 const planetPathPrefix = "/api/v1/planets"
+const testAPIKey = "test-planetapi-shared-secret"
 
 func testOpenAPIFile(t *testing.T) string {
 	t.Helper()
@@ -26,6 +27,7 @@ func testOpenAPIFile(t *testing.T) string {
 func setupServer(t *testing.T) http.Handler {
 	t.Helper()
 
+	t.Setenv(apiKeyEnvVar, testAPIKey)
 	server, err := NewServer(testOpenAPIFile(t))
 	if err != nil {
 		t.Fatalf("create server: %v", err)
@@ -33,11 +35,53 @@ func setupServer(t *testing.T) http.Handler {
 	return server.Handler
 }
 
+func TestNewServerRequiresAPIKey(t *testing.T) {
+	t.Setenv(apiKeyEnvVar, "")
+
+	if _, err := NewServer(testOpenAPIFile(t)); err == nil {
+		t.Fatal("expected server creation to fail without an API key")
+	}
+}
+
+func TestRequestsRequireValidAPIKey(t *testing.T) {
+	handler := setupServer(t)
+	for _, testCase := range []struct {
+		name string
+		keys []string
+	}{
+		{name: "missing"},
+		{name: "incorrect", keys: []string{"incorrect-key"}},
+		{name: "duplicate", keys: []string{testAPIKey, testAPIKey}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, planetPathPrefix, nil)
+			for _, key := range testCase.keys {
+				req.Header.Add(apiKeyHeader, key)
+			}
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("expected status %d, got %d: %s", http.StatusUnauthorized, rec.Code, rec.Body.String())
+			}
+			var response Error
+			if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+				t.Fatalf("decode authentication response: %v", err)
+			}
+			if response.Code != authenticationErrorCode {
+				t.Errorf("expected %s error code, got %q", authenticationErrorCode, response.Code)
+			}
+		})
+	}
+}
+
 func TestRequestValidationReturnsErrorSchema(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(
 		`{"diameter":"not-an-integer","distanceFromSun":123}`,
 	))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(apiKeyHeader, testAPIKey)
 	rec := httptest.NewRecorder()
 
 	setupServer(t).ServeHTTP(rec, req)
@@ -64,6 +108,7 @@ func TestRequestValidationReturnsErrorSchema(t *testing.T) {
 func TestStrictRequestBindingReturnsErrorSchema(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(`{"diameter":`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(apiKeyHeader, testAPIKey)
 	rec := httptest.NewRecorder()
 
 	setupServer(t).ServeHTTP(rec, req)
@@ -105,6 +150,7 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.method+" "+testCase.path, func(t *testing.T) {
 			req := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+			req.Header.Set(apiKeyHeader, testAPIKey)
 			if testCase.body != "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
@@ -147,6 +193,7 @@ func TestPlanetHandlersReturnNotFoundForConfiguredIDParam(t *testing.T) {
 				body = `{"diameter":12742000,"distanceFromSun":149600000000}`
 			}
 			req := httptest.NewRequest(method, planetPathPrefix+"/"+missingID, strings.NewReader(body))
+			req.Header.Set(apiKeyHeader, testAPIKey)
 			if body != "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
