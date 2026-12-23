@@ -20,8 +20,21 @@ func NewServer(openAPIFile string) (*http.Server, error) {
 		return nil, err
 	}
 	r := newRouter(swagger)
+	setServerHandler(r)
 
 	return &http.Server{Handler: r}, nil
+}
+
+func setServerHandler(router chi.Router) {
+	// sHandler is the implementation of StrictServerInterface
+	routerHandler := NewStrictHandlerWithOptions(sHandler{}, nil, StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeStrictError(w, r, http.StatusBadRequest, schemaErrorCode, err.Error())
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeStrictError(w, r, http.StatusInternalServerError, internalErrorCode, err.Error())
+		}})
+	HandlerFromMuxWithBaseURL(routerHandler, router, basePath)
 }
 
 func newRouter(swagger *openapi3.T) chi.Router {
@@ -30,23 +43,12 @@ func newRouter(swagger *openapi3.T) chi.Router {
 	if swagger != nil {
 		r.Use(middleware.OapiRequestValidatorWithOptions(swagger, &middleware.Options{
 			DoNotValidateServers: true,
-			Prefix:               basePath,
 			ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, req *http.Request, opts middleware.ErrorHandlerOpts) {
 				writeStrictError(w, req, opts.StatusCode, schemaErrorCode, err.Error())
 			},
+			Prefix: basePath,
 		}))
 	}
-
-	HandlerFromMuxWithBaseURL(
-		NewStrictHandlerWithOptions(sHandler{}, nil, StrictHTTPServerOptions{
-			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-				writeStrictError(w, r, http.StatusBadRequest, schemaErrorCode, err.Error())
-			},
-			ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-				writeStrictError(w, r, http.StatusInternalServerError, internalErrorCode, err.Error())
-			}}),
-		r,
-		basePath)
 
 	return r
 }
