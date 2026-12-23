@@ -3,26 +3,69 @@ package planet
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 )
 
 func NewServer(openAPIFile string) (*http.Server, error) {
+	apiKey := os.Getenv(apiKeyEnvVar)
+	if apiKey == "" {
+		return nil, fmt.Errorf("%s must be configured", apiKeyEnvVar)
+	}
+
 	swagger, err := openapi3.NewLoader().LoadFromFile(openAPIFile)
 	if err != nil {
 		return nil, err
 	}
-	r := newRouter(swagger)
+	r := newRouter(swagger, apiKey)
 	setServerHandler(r)
 
 	return &http.Server{Handler: r}, nil
+}
+
+func newRouter(swagger *openapi3.T, apiKey string) chi.Router {
+	r := chi.NewRouter()
+	r.Use(requestLogger)
+	if swagger != nil {
+		r.Use(middleware.OapiRequestValidatorWithOptions(swagger, &middleware.Options{
+			DoNotValidateServers: true,
+			Options: openapi3filter.Options{
+				AuthenticationFunc: func(_ context.Context, input *openapi3filter.AuthenticationInput) error {
+					if input.SecuritySchemeName != "apiSecurityKey" {
+						return errors.New("unsupported security scheme")
+					}
+
+					values := input.RequestValidationInput.Request.Header.Values(apiKeyHeader)
+					if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), []byte(apiKey)) != 1 {
+						return errors.New("invalid API key")
+					}
+					return nil
+				},
+			},
+			ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, req *http.Request, opts middleware.ErrorHandlerOpts) {
+				code := schemaErrorCode
+				if opts.StatusCode == http.StatusUnauthorized {
+					code = authenticationErrorCode
+				}
+				writeStrictError(w, req, opts.StatusCode, code, err.Error())
+			},
+			Prefix: basePath,
+		}))
+	}
+
+	return r
 }
 
 func setServerHandler(router chi.Router) {
@@ -35,22 +78,6 @@ func setServerHandler(router chi.Router) {
 			writeStrictError(w, r, http.StatusInternalServerError, internalErrorCode, err.Error())
 		}})
 	HandlerFromMuxWithBaseURL(routerHandler, router, basePath)
-}
-
-func newRouter(swagger *openapi3.T) chi.Router {
-	r := chi.NewRouter()
-	r.Use(requestLogger)
-	if swagger != nil {
-		r.Use(middleware.OapiRequestValidatorWithOptions(swagger, &middleware.Options{
-			DoNotValidateServers: true,
-			ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, req *http.Request, opts middleware.ErrorHandlerOpts) {
-				writeStrictError(w, req, opts.StatusCode, schemaErrorCode, err.Error())
-			},
-			Prefix: basePath,
-		}))
-	}
-
-	return r
 }
 
 func requestLogger(next http.Handler) http.Handler {
