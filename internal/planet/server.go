@@ -88,6 +88,7 @@ func requestLogger(next http.Handler) http.Handler {
 			requestID = uuid.NewString()
 		}
 		traceID := r.Header.Get("X-Trace-ID")
+		rw := &statusResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 
 		defer func() {
 			attrs := make([]any, 0, 10)
@@ -98,12 +99,35 @@ func requestLogger(next http.Handler) http.Handler {
 				"request_id", requestID,
 				"method", r.Method,
 				"path", r.URL.Path,
+				"status_code", rw.statusCode,
 				"duration_ms", float64(time.Since(start))/float64(time.Millisecond),
 			)
 			slog.InfoContext(r.Context(), "HTTP request", attrs...)
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(rw, r)
 	})
+}
+
+type statusResponseWriter struct {
+	http.ResponseWriter
+	statusCode  int
+	wroteHeader bool
+}
+
+func (w *statusResponseWriter) WriteHeader(statusCode int) {
+	if w.wroteHeader {
+		return
+	}
+	w.statusCode = statusCode
+	w.wroteHeader = true
+	w.ResponseWriter.WriteHeader(statusCode)
+}
+
+func (w *statusResponseWriter) Write(body []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(body)
 }
 
 func writeStrictError(w http.ResponseWriter, req *http.Request, statusCode int, code string, message string) {
