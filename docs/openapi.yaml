@@ -169,7 +169,7 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: Shared secret used by Planet Gateway to authenticate with PlanetAPI.
+      description: Shared secret used by Auth Gateway to authenticate with PlanetAPI.
   parameters:
     PlanetId:
       name: id
