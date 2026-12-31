@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: planetapi
+      POSTGRES_USER: planetapi
+      POSTGRES_PASSWORD: planetapi
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - planetapi-postgres-data:/var/lib/postgresql/data
+      - ./internal/planet/db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planetapi -d planetapi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  planetapi-postgres-data:

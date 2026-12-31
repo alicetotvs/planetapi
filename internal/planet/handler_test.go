@@ -4,88 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
-
-const planetPathPrefix = "/api/v1/planets"
-
-func testOpenAPIFile(t *testing.T) string {
-	t.Helper()
-
-	_, sourceFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("unable to locate server_test.go")
-	}
-
-	return filepath.Join(filepath.Dir(sourceFile), "..", "..", "docs", "openapi.yaml")
-}
-
-func setupServer(t *testing.T) http.Handler {
-	t.Helper()
-
-	server, err := NewServer(testOpenAPIFile(t))
-	if err != nil {
-		t.Fatalf("create server: %v", err)
-	}
-	return server.Handler
-}
-
-func TestRequestValidationReturnsErrorSchema(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(
-		`{"diameter":"not-an-integer","distanceFromSun":123}`,
-	))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-
-	setupServer(t).ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json" {
-		t.Fatalf("expected application/json content type, got %q", got)
-	}
-
-	var response Error
-	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
-		t.Fatalf("decode validation response: %v", err)
-	}
-	if response.Code != schemaErrorCode {
-		t.Errorf("expected validation error code, got %q", response.Code)
-	}
-	if response.Message == "" {
-		t.Error("expected a validation error message")
-	}
-}
-
-func TestStrictRequestBindingReturnsErrorSchema(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, planetPathPrefix, strings.NewReader(`{"diameter":`))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-
-	setupServer(t).ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, rec.Code, rec.Body.String())
-	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json" {
-		t.Fatalf("expected application/json content type, got %q", got)
-	}
-
-	var response Error
-	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
-		t.Fatalf("decode strict request error: %v", err)
-	}
-	if response.Code != schemaErrorCode {
-		t.Errorf("expected %s error code, got %q", schemaErrorCode, response.Code)
-	}
-	if response.Message == "" {
-		t.Error("expected a strict request error message")
-	}
-}
 
 func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 	const planetID = "018f4f3c-2a1b-7d98-8a4e-210000000001"
@@ -101,7 +24,7 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 		{http.MethodPut, planetPathPrefix + "/" + planetID, http.StatusOK, `{"diameter":12742000,"distanceFromSun":149600000000}`},
 	}
 
-	handler := setupServer(t)
+	handler := setupHandler(t)
 	for _, testCase := range cases {
 		t.Run(testCase.method+" "+testCase.path, func(t *testing.T) {
 			req := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
@@ -139,7 +62,7 @@ func TestPlanetHandlersSuccessfulRequest(t *testing.T) {
 }
 
 func TestPlanetHandlersReturnNotFoundForConfiguredIDParam(t *testing.T) {
-	handler := setupServer(t)
+	handler := setupHandler(t)
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
 			body := ""
@@ -165,6 +88,13 @@ func TestPlanetHandlersReturnNotFoundForConfiguredIDParam(t *testing.T) {
 			}
 		})
 	}
+}
+
+func setupHandler(t *testing.T) http.Handler {
+	t.Helper()
+	router := chi.NewRouter()
+	registerRoutes(router, NewHandler(nil))
+	return router
 }
 
 func assertDefaultPlanet(t *testing.T, got Planet) {

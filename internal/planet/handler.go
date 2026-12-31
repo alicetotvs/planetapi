@@ -6,7 +6,13 @@ import (
 	"github.com/google/uuid"
 )
 
-type sHandler struct{}
+type sHandler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *sHandler {
+	return &sHandler{service}
+}
 
 func (sHandler) ListPlanets(_ context.Context, request ListPlanetsRequestObject) (ListPlanetsResponseObject, error) {
 	limit := 10
